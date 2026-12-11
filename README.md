@@ -93,8 +93,9 @@ flowchart LR
 1. Clone this repository:
 
    ```bash
-   git clone <repository-url>
-   cd Flood-Severity-Classification
+   git clone https://github.com/EvanMarcello/flood-severity-classification.git
+    
+   cd flood-severity-classification
    ```
 
 2. Create and activate a virtual environment (recommended):
