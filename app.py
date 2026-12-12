@@ -1,6 +1,7 @@
-
 import json
+import zipfile
 from pathlib import Path
+from urllib.request import Request, urlopen
 
 import numpy as np
 import streamlit as st
@@ -25,22 +26,24 @@ st.set_page_config(
 
 BASE_DIR = Path(__file__).resolve().parent
 OUTPUT_DIR = BASE_DIR / "outputs"
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 MODEL_PATH = OUTPUT_DIR / "best_flood_model.keras"
 MODEL_NAME_PATH = OUTPUT_DIR / "best_model_name.txt"
 CONFIG_PATH = OUTPUT_DIR / "deploy_config.json"
 
+# Tautan file best_flood_model.keras yang dibagikan melalui OneDrive.
+# Parameter download=1 meminta OneDrive mengirim file, bukan halaman preview.
+MODEL_SHARE_URL = (
+    "https://1drv.ms/u/c/6373e0b3784d57d4/"
+    "IQBoyvhs7utvQpE6dhKuYrQFASA2lmvOFR4gGpQ2xMMyeFA?e=8MViLL"
+)
+MODEL_DOWNLOAD_URL = MODEL_SHARE_URL + "&download=1"
+
 
 # Periksa keberadaan file konfigurasi
 if not CONFIG_PATH.exists():
     st.error("File deploy_config.json tidak ditemukan.")
-    st.stop()
-
-if not MODEL_PATH.exists():
-    st.error(
-        "File best_flood_model.keras tidak ditemukan. "
-        "Pastikan file berada di folder outputs."
-    )
     st.stop()
 
 if not MODEL_NAME_PATH.exists():
@@ -83,6 +86,106 @@ try:
 except Exception as error:
     st.error(f"Gagal membaca konfigurasi model: {error}")
     st.stop()
+
+
+# ============================================================
+# 2A. UNDUH MODEL DARI ONEDRIVE JIKA BELUM TERSEDIA
+# ============================================================
+
+def is_valid_keras_file(file_path):
+    """Periksa apakah file tampak seperti arsip Keras ZIP atau HDF5."""
+    if not file_path.exists() or file_path.stat().st_size < 10 * 1024 * 1024:
+        return False
+
+    try:
+        if zipfile.is_zipfile(file_path):
+            return True
+
+        with open(file_path, "rb") as model_file:
+            signature = model_file.read(8)
+
+        # Signature HDF5, yang juga dapat digunakan untuk model .keras lama.
+        return signature == b"\x89HDF\r\n\x1a\n"
+    except OSError:
+        return False
+
+
+def download_model_from_onedrive():
+    """Unduh model ke outputs/ dengan streaming agar tidak membebani RAM."""
+    if is_valid_keras_file(MODEL_PATH):
+        return
+
+    temporary_path = MODEL_PATH.with_name(MODEL_PATH.name + ".part")
+    request = Request(
+        MODEL_DOWNLOAD_URL,
+        headers={"User-Agent": "Mozilla/5.0", "Accept": "*/*"},
+    )
+
+    progress_bar = st.progress(0)
+    progress_text = st.empty()
+    downloaded = 0
+
+    try:
+        # Timeout 180 detik memberi waktu untuk mengunduh model berukuran besar.
+        with urlopen(request, timeout=180) as response:
+            content_type = response.headers.get("Content-Type", "").lower()
+            if "text/html" in content_type:
+                raise RuntimeError(
+                    "OneDrive mengirim halaman web, bukan file model. "
+                    "Pastikan tautan berbagi dapat diakses dan file dapat diunduh."
+                )
+
+            total_size = int(response.headers.get("Content-Length", 0) or 0)
+
+            with open(temporary_path, "wb") as model_file:
+                while True:
+                    chunk = response.read(1024 * 1024)
+                    if not chunk:
+                        break
+
+                    model_file.write(chunk)
+                    downloaded += len(chunk)
+                    downloaded_mb = downloaded / (1024 * 1024)
+
+                    if total_size > 0:
+                        progress_bar.progress(min(downloaded / total_size, 1.0))
+                        total_mb = total_size / (1024 * 1024)
+                        progress_text.text(
+                            f"Mengunduh model: {downloaded_mb:.1f} dari "
+                            f"{total_mb:.1f} MB"
+                        )
+                    else:
+                        progress_text.text(
+                            f"Mengunduh model: {downloaded_mb:.1f} MB"
+                        )
+
+        if not is_valid_keras_file(temporary_path):
+            raise RuntimeError(
+                "File yang diterima tidak terdeteksi sebagai model Keras ZIP/HDF5 "
+                "yang valid. Periksa kembali file dan izin unduh OneDrive."
+            )
+
+        temporary_path.replace(MODEL_PATH)
+        progress_bar.progress(1.0)
+        progress_text.success("Model berhasil diunduh dan disimpan di outputs/.")
+
+    except Exception as error:
+        if temporary_path.exists():
+            temporary_path.unlink()
+        progress_bar.empty()
+        progress_text.empty()
+        raise RuntimeError(
+            f"Unduhan model dari OneDrive gagal: {error}"
+        ) from error
+
+
+if not is_valid_keras_file(MODEL_PATH):
+    with st.spinner("Menyiapkan model ResNet50 dari OneDrive..."):
+        try:
+            download_model_from_onedrive()
+        except Exception as error:
+            st.error(str(error))
+            st.stop()
 
 
 # ============================================================
