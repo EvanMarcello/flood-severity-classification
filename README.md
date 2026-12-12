@@ -161,9 +161,11 @@ Flood-Severity-Classification/
 └── ProjectDeepLearning.ipynb
 ```
 
-**Dataset download link:** `[add shared download link for the images folder]`
 
-The metadata workbook is included in this repository. The image files must be obtained from the shared dataset location and placed in `images/` before running the notebook.
+**Dataset download link:** [Download Complete Flood Image Dataset (OneDrive)](https://1drv.ms/f/c/6373e0b3784d57d4/IgCja4VzOhr1TrurfgfxIbzXAR54Uj3oRNxumqja-vhNMdw?e=tzbz4C)
+
+The collected image dataset consists of 297 images from 12 regions in Indonesia. The final modeling dataset contains 286 matched images with valid Ringan or Berat labels, as recorded in the notebook documentation.
+
 
 ## Training
 
